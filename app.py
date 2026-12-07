@@ -18,61 +18,66 @@ TARGETS = {
 }
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8",
-    "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7"
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.8"
 }
 
-def lay_gia_da_nguon(ticker):
-    """Thử lần lượt 3 nguồn độc lập: Yahoo Finance -> CafeF -> Masvn"""
+def lay_gia_tu_web(ticker):
+    """Quét giá trực tiếp từ giao diện Web tài chính (Vượt qua chặn API)"""
     logs = []
 
-    # --- NGUỒN 1: YAHOO FINANCE (Dùng query2 dự phòng) ---
+    # --- NGUỒN 1: API CÔNG KHAI CỦA SIMPLIZE (Rất mở, dữ liệu chuẩn HOSE) ---
     try:
-        yf_sym = "^VNINDEX.VN" if ticker == "VNINDEX" else f"{ticker}.VN"
-        url1 = f"https://yahoo.com{yf_sym}?interval=1d&range=5d"
-        r1 = requests.get(url1, headers=HEADERS, timeout=6)
+        url1 = f"https://simplize.vn{ticker}"
+        r1 = requests.get(url1, headers=HEADERS, timeout=8)
         if r1.status_code == 200:
-            data = r1.json()
-            gia = data["chart"]["result"][0]["meta"].get("regularMarketPrice", 0)
-            if gia and float(gia) > 0:
-                gia = float(gia)
-                return (gia / 1000.0 if ticker != "VNINDEX" and gia > 500 else gia), "OK (Yahoo)"
-        logs.append(f"YF:{r1.status_code}")
+            data = r1.json().get("data", {})
+            gia = float(data.get("priceClose") or data.get("priceRefer") or 0)
+            if gia > 0:
+                return (gia / 1000.0 if ticker != "VNINDEX" and gia > 500 else gia), "OK (Simplize)"
+        logs.append(f"SMP:{r1.status_code}")
     except Exception as e:
-        logs.append(f"YF_Err:{type(e).__name__}")
+        logs.append(f"SMP_Err:{type(e).__name__}")
 
-    # --- NGUỒN 2: CAFEF (API dữ liệu lịch sử/phiên) ---
-    try:
-        cf_sym = "VNINDEX" if ticker == "VNINDEX" else ticker
-        url2 = f"https://cafef.vn{cf_sym}&StartDate=&EndDate=&PageIndex=1&PageSize=1"
-        r2 = requests.get(url2, headers=HEADERS, timeout=6)
-        if r2.status_code == 200:
-            data2 = r2.json()
-            items = data2.get("Data", {}).get("Data", [])
-            if items:
-                gia = float(items[0]["GiaDongCua"])
-                if gia > 0:
-                    return gia, "OK (CafeF)"
-        logs.append(f"CF:{r2.status_code}")
-    except Exception as e:
-        logs.append(f"CF_Err:{type(e).__name__}")
-
-    # --- NGUỒN 3: BẢNG GIÁ CHỨNG KHOÁN MIRAE ASSET (MASVN) ---
+    # --- NGUỒN 2: QUÉT TRỰC TIẾP TRANG WEB CAFEF (s.cafef.vn - Dùng HTTP chuẩn) ---
     try:
         if ticker == "VNINDEX":
-            url3 = "https://masvn.com"
+            url2 = "https://cafef.vn"
         else:
-            url3 = f"https://masvn.com{ticker}"
-        r3 = requests.get(url3, headers=HEADERS, timeout=6)
+            url2 = f"https://cafef.vn{ticker}-1.chn"
+            
+        r2 = requests.get(url2, headers=HEADERS, timeout=8)
+        if r2.status_code == 200:
+            # Tìm con số giá đóng cửa/khớp lệnh đầu tiên trong bảng dữ liệu HTML
+            html = r2.text
+            # Mẫu tìm giá trong bảng lịch sử giao dịch CafeF
+            matches = re.findall(r'<td class="Item_Price10"[^>]*>\s*([\d,\.]+)\s*</td>', html)
+            if matches:
+                gia_str = matches[0].replace(",", "")
+                gia = float(gia_str)
+                if gia > 0:
+                    return gia, "OK (CafeF Web)"
+        logs.append(f"CFW:{r2.status_code}")
+    except Exception as e:
+        logs.append(f"CFW_Err:{type(e).__name__}")
+
+    # --- NGUỒN 3: API BẢNG GIÁ MBS / CHỨNG KHOÁN MB ---
+    try:
+        if ticker == "VNINDEX":
+            url3 = "https://vps.com.vn"
+        else:
+            url3 = f"https://vps.com.vn{ticker}"
+        r3 = requests.get(url3, headers=HEADERS, timeout=8)
         if r3.status_code == 200:
             d3 = r3.json()
-            gia = float(d3.get("c") or d3.get("last") or d3.get("indexValue") or 0)
-            if gia > 0:
-                return (gia / 1000.0 if ticker != "VNINDEX" and gia > 500 else gia), "OK (MAS)"
-        logs.append(f"MAS:{r3.status_code}")
+            if isinstance(d3, list) and len(d3) > 0:
+                gia = float(d3[0].get("lastPrice") or d3[0].get("cIndex") or d3[0].get("r") or 0)
+                if gia > 0:
+                    return (gia / 1000.0 if ticker != "VNINDEX" and gia > 500 else gia), "OK (VPS)"
+        logs.append(f"VPS:{r3.status_code}")
     except Exception as e:
-        logs.append(f"MAS_Err:{type(e).__name__}")
+        logs.append(f"VPS_Err:{type(e).__name__}")
 
     return 0.0, " | ".join(logs)
 
@@ -81,7 +86,7 @@ def lay_du_lieu_va_doi_chieu():
     now_str = datetime.now(vn_tz).strftime("%H:%M:%S - %d/%m/%Y")
     
     # 1. Kiểm tra VN-Index
-    vni, vni_msg = lay_gia_da_nguon("VNINDEX")
+    vni, vni_msg = lay_gia_tu_web("VNINDEX")
     min_vni, max_vni = VNINDEX_RANGE
 
     if vni == 0:
@@ -95,7 +100,7 @@ def lay_du_lieu_va_doi_chieu():
     # 2. Kiểm tra từng mã cổ phiếu
     results = []
     for sym, target in TARGETS.items():
-        price, msg = lay_gia_da_nguon(sym)
+        price, msg = lay_gia_tu_web(sym)
         if price == 0:
             results.append({
                 "sym": sym, 
