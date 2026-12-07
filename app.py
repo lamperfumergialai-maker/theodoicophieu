@@ -1,10 +1,11 @@
 from flask import Flask, render_template
 import requests
+import time
 from datetime import datetime, timedelta, timezone
 
 app = Flask(__name__)
 
-# Cấu hình vùng mục tiêu
+# Cấu hình vùng mục tiêu của bạn
 VNINDEX_RANGE = (1550.0, 1600.0)
 TARGETS = {
     "HPG": 14.0,
@@ -17,23 +18,41 @@ TARGETS = {
     "VCI": None
 }
 
+def lay_gia_tu_tcbs(ticker):
+    """Lấy giá đóng cửa/khớp lệnh gần nhất từ API công khai của TCBS (Không chặn IP nước ngoài)"""
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "application/json",
+        "Referer": "https://tcbs.com.vn"
+    }
+    try:
+        # Lấy nến ngày gần nhất (countBack=2 để đảm bảo luôn có dữ liệu kể cả cuối tuần/nghỉ lễ)
+        to_ts = int(time.time())
+        url = f"https://tcbs.com.vn{ticker}&type=stock&resolution=D&to={to_ts}&countBack=2"
+        if ticker == "VNINDEX":
+            url = f"https://tcbs.com.vn{to_ts}&countBack=2"
+            
+        res = requests.get(url, headers=headers, timeout=8)
+        if res.status_code == 200:
+            data = res.json().get("data", [])
+            if data:
+                # Lấy giá close của phiên mới nhất
+                gia = float(data[-1]["close"])
+                # TCBS trả về giá cổ phiếu đơn vị đồng (VD: 14500), cần chia 1000 để ra nghìn đồng (14.5)
+                if ticker != "VNINDEX" and gia > 500:
+                    gia = gia / 1000.0
+                return gia
+    except Exception as e:
+        print(f"Lỗi lấy mã {ticker}: {e}")
+    return 0.0
+
 def lay_du_lieu_va_doi_chieu():
-    headers = {"User-Agent": "Mozilla/5.0"}
-    # Lấy giờ Việt Nam (UTC+7) vì server Render đặt ở nước ngoài
     vn_tz = timezone(timedelta(hours=7))
     now_str = datetime.now(vn_tz).strftime("%H:%M:%S - %d/%m/%Y")
     
-    # 1. Lấy điểm VN-Index (Logic của index1)
-    vni = 0.0
-    try:
-        url_vni = "https://vndirect.com.vn"
-        res_vni = requests.get(url_vni, headers=headers, timeout=8).json()
-        if res_vni.get("data"):
-            vni = float(res_vni["data"][0]["close"])
-    except Exception:
-        pass
+    # 1. Lấy điểm VN-Index
+    vni = lay_gia_tu_tcbs("VNINDEX")
 
-    # Đánh giá VN-Index
     min_vni, max_vni = VNINDEX_RANGE
     if vni == 0:
         vni_info = {"score": "N/A", "status": "Lỗi kết nối dữ liệu", "in_range": False}
@@ -43,23 +62,19 @@ def lay_du_lieu_va_doi_chieu():
         diff_vni = f"Thấp hơn {min_vni - vni:.2f}đ" if vni < min_vni else f"Cao hơn {vni - max_vni:.2f}đ"
         vni_info = {"score": f"{vni:,.2f}", "status": f"⚠️ Ngoài vùng mục tiêu ({diff_vni})", "in_range": False}
 
-    # 2. Lấy giá cổ phiếu (Logic của index1)
-    stocks_price = {}
-    try:
-        symbols_str = ",".join(TARGETS.keys())
-        url_stocks = f"https://vndirect.com.vn:{symbols_str}&size={len(TARGETS)}"
-        res_stocks = requests.get(url_stocks, headers=headers, timeout=8).json()
-        for item in res_stocks.get("data", []):
-            stocks_price[item["code"]] = float(item.get("close", 0))
-    except Exception:
-        pass
-
-    # 3. Đối chiếu từng mã (Logic của index chính)
+    # 2. Lấy giá và đối chiếu từng mã cổ phiếu
     results = []
     for sym, target in TARGETS.items():
-        price = stocks_price.get(sym, 0)
+        price = lay_gia_tu_tcbs(sym)
         if price == 0:
-            results.append({"sym": sym, "price": "N/A", "target": f"{target}k" if target else "---", "diff": "---", "badge": "Lỗi giá", "type": "wait"})
+            results.append({
+                "sym": sym, 
+                "price": "N/A", 
+                "target": f"{target}k" if target else "---", 
+                "diff": "---", 
+                "badge": "Lỗi giá", 
+                "type": "wait"
+            })
             continue
 
         if target is not None:
