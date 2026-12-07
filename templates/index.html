@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Đối Chiếu Giá Cổ Phiếu</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f6f9; padding: 15px; color: #333; margin: 0; }
+        .container { max-width: 800px; margin: 20px auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 15px; }
+        h2 { margin: 0; font-size: 20px; color: #1a252f; }
+        .btn-refresh { background: #007bff; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 14px; }
+        .btn-refresh:hover { background: #0056b3; }
+        .time { font-size: 13px; color: #666; margin-bottom: 15px; }
+        .vni-box { padding: 15px; border-radius: 8px; margin-bottom: 20px; font-size: 16px; font-weight: bold; }
+        .in-range { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .out-range { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px 8px; text-align: center; border-bottom: 1px solid #ddd; font-size: 15px; }
+        th { background: #2c3e50; color: white; }
+        .buy { background: #d4edda; color: #155724; font-weight: bold; padding: 5px 8px; border-radius: 5px; display: inline-block; }
+        .wait { background: #f8d7da; color: #721c24; padding: 5px 8px; border-radius: 5px; display: inline-block; }
+        .watch { background: #e2e3e5; color: #383d41; padding: 5px 8px; border-radius: 5px; display: inline-block; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h2>📊 BẢNG ĐỐI CHIẾU GIÁ</h2>
+        <a href="/" class="btn-refresh">🔄 Cập nhật mới</a>
+    </div>
+    <div class="time">Dữ liệu cập nhật lúc: <strong>{{ data.time }}</strong> (Giờ VN)</div>
+    
+    <div class="vni-box {{ 'in-range' if data.vni.in_range else 'out-range' }}">
+        VN-INDEX: {{ data.vni.score }} điểm — {{ data.vni.status }}
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Mã CP</th>
+                <th>Giá Web</th>
+                <th>Mục tiêu</th>
+                <th>Chênh lệch</th>
+                <th>Trạng thái</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in data.stocks %}
+            <tr>
+                <td><strong>{{ item.sym }}</strong></td>
+                <td><strong>{{ item.price }}</strong></td>
+                <td>{{ item.target }}</td>
+                <td>{{ item.diff }}</td>
+                <td><span class="{{ item.type }}">{{ item.badge }}</span></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+</body>
+</html>
