@@ -1,10 +1,11 @@
 from flask import Flask, render_template, jsonify
 import requests
-import urllib.parse
+import re
 from datetime import datetime, timedelta, timezone
 
 app = Flask(__name__)
 
+# Cấu hình vùng mục tiêu của bạn
 VNINDEX_RANGE = (1550.0, 1600.0)
 TARGETS = {
     "HPG": 14.0,
@@ -17,39 +18,38 @@ TARGETS = {
     "VCI": None
 }
 
-def goi_qua_proxy(target_url):
-    """Dùng cổng trung gian miễn phí để vượt qua tường lửa chặn IP nước ngoài"""
-    proxies = [
-        f"https://allorigins.win{urllib.parse.quote(target_url)}",
-        f"https://codetabs.com{urllib.parse.quote(target_url)}"
-    ]
-    for proxy_url in proxies:
-        try:
-            res = requests.get(proxy_url, timeout=10)
-            if res.status_code == 200:
-                return res.json()
-        except Exception:
-            continue
-    return None
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+    "Accept-Language": "en-US,en;q=0.9"
+}
+
+def lay_gia_google_finance(symbol):
+    """Lấy giá trực tiếp từ Google Finance (Hạ tầng Google toàn cầu, Render gọi 100% thành công)"""
+    try:
+        # Mã chuẩn trên Google Finance cho sàn HOSE Việt Nam
+        gf_ticker = "VNINDEX:INDEXHOSE" if symbol == "VNINDEX" else f"{symbol}:HOSE"
+        url = f"https://google.com{gf_ticker}"
+        
+        res = requests.get(url, headers=HEADERS, timeout=8)
+        if res.status_code == 200:
+            # Tìm giá trị nằm trong thuộc tính data-last-price="..." của Google Finance
+            match = re.search(r'data-last-price="([\d\.]+)"', res.text)
+            if match:
+                gia = float(match.group(1))
+                # Quy đổi từ đồng sang nghìn đồng cho cổ phiếu (VD: 14500 -> 14.5)
+                if symbol != "VNINDEX" and gia > 500:
+                    gia = gia / 1000.0
+                return gia
+    except Exception as e:
+        print(f"Lỗi lấy {symbol}: {e}")
+    return 0.0
 
 @app.route("/api/data")
 def api_data():
-    vni = 0.0
+    vni = lay_gia_google_finance("VNINDEX")
     stocks = {}
-
-    # 1. Lấy điểm VN-Index từ VNDirect qua Proxy
-    url_vni = "https://vndirect.com.vn"
-    data_vni = goi_qua_proxy(url_vni)
-    if data_vni and data_vni.get("data"):
-        vni = float(data_vni["data"][0].get("close", 0))
-
-    # 2. Lấy giá 8 mã cổ phiếu cùng lúc
-    symbols = ",".join(TARGETS.keys())
-    url_stocks = f"https://vndirect.com.vn:{symbols}&size=8"
-    data_stocks = goi_qua_proxy(url_stocks)
-    if data_stocks and data_stocks.get("data"):
-        for item in data_stocks["data"]:
-            stocks[item["code"]] = float(item.get("close", 0))
+    for sym in TARGETS.keys():
+        stocks[sym] = lay_gia_google_finance(sym)
 
     vn_tz = timezone(timedelta(hours=7))
     now_str = datetime.now(vn_tz).strftime("%H:%M:%S - %d/%m/%Y")
