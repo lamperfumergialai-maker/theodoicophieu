@@ -9,7 +9,7 @@
         .container { max-width: 800px; margin: 20px auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
         .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 15px; }
         h2 { margin: 0; font-size: 20px; color: #1a252f; }
-        .btn-refresh { background: #007bff; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 14px; }
+        .btn-refresh { background: #007bff; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 14px; }
         .btn-refresh:hover { background: #0056b3; }
         .time { font-size: 13px; color: #666; margin-bottom: 15px; }
         .vni-box { padding: 15px; border-radius: 8px; margin-bottom: 20px; font-size: 16px; font-weight: bold; }
@@ -28,37 +28,125 @@
 <div class="container">
     <div class="header">
         <h2>📊 BẢNG ĐỐI CHIẾU GIÁ</h2>
-        <a href="/" class="btn-refresh">🔄 Cập nhật mới</a>
+        <button onclick="capNhatThiTruong()" class="btn-refresh">🔄 Cập nhật mới</button>
     </div>
-    <div class="time">Dữ liệu cập nhật lúc: <strong>{{ data.time }}</strong> (Giờ VN)</div>
+    <div class="time" id="update-time">⏳ Đang kết nối bảng giá từ mạng Việt Nam...</div>
     
-    <div class="vni-box {{ 'in-range' if data.vni.in_range else 'out-range' }}">
-        VN-INDEX: {{ data.vni.score }} điểm — {{ data.vni.status }}
+    <div id="vni-container" class="vni-box out-range">
+        VN-INDEX: Đang tải điểm số...
     </div>
 
     <table>
         <thead>
             <tr>
                 <th>Mã CP</th>
-                <th>Giá Web</th>
+                <th>Giá hiện tại</th>
                 <th>Mục tiêu</th>
                 <th>Chênh lệch</th>
                 <th>Trạng thái</th>
             </tr>
         </thead>
-        <tbody>
-            {% for item in data.stocks %}
-            <tr>
-                <td><strong>{{ item.sym }}</strong></td>
-                <td><strong>{{ item.price }}</strong></td>
-                <td>{{ item.target }}</td>
-                <td>{{ item.diff }}</td>
-                <td><span class="{{ item.type }}">{{ item.badge }}</span></td>
-            </tr>
-            {% endfor %}
-        </tbody>
+        <tbody id="stock-table"></tbody>
     </table>
 </div>
+
+<script>
+    // Cấu hình vùng mục tiêu của bạn
+    const VNI_MIN = 1550.0;
+    const VNI_MAX = 1600.0;
+    const TARGETS = {
+        "HPG": 14.0,
+        "MBB": 12.0,
+        "VPB": 18.0,
+        "TCB": 17.0,
+        "MWG": 58.0,
+        "SSI": 16.0,
+        "VIX": null,
+        "VCI": null
+    };
+
+    async function capNhatThiTruong() {
+        const timeEl = document.getElementById("update-time");
+        timeEl.innerText = "⏳ Đang lấy dữ liệu mới nhất...";
+
+        let vni = 0;
+        let stocks = {};
+
+        try {
+            // 1. Lấy VN-Index từ API mở của VNDirect (Chạy bằng IP Việt Nam trên trình duyệt nên không bị chặn 403)
+            const resVni = await fetch("https://vndirect.com.vn");
+            const dataVni = await resVni.json();
+            if (dataVni.data && dataVni.data.length > 0) {
+                vni = parseFloat(dataVni.data[0].close || 0);
+            }
+
+            // 2. Lấy giá 8 mã cổ phiếu cùng lúc
+            const symbols = Object.keys(TARGETS).join(",");
+            const resStocks = await fetch(`https://vndirect.com.vn{symbols}&size=8`);
+            const dataStocks = await resStocks.json();
+            if (dataStocks.data) {
+                dataStocks.data.forEach(item => {
+                    stocks[item.code] = parseFloat(item.close || 0);
+                });
+            }
+        } catch (err) {
+            console.error("Lỗi tải dữ liệu:", err);
+        }
+
+        // Hiển thị thời gian cập nhật
+        const now = new Date().toLocaleString("vi-VN");
+        timeEl.innerHTML = `Cập nhật lúc: <strong>${now}</strong>`;
+
+        // 3. Đối chiếu VN-Index
+        const vniBox = document.getElementById("vni-container");
+        if (vni === 0) {
+            vniBox.className = "vni-box out-range";
+            vniBox.innerText = "VN-INDEX: Chưa có dữ liệu (Hãy kiểm tra kết nối mạng)";
+        } else if (vni >= VNI_MIN && vni <= VNI_MAX) {
+            vniBox.className = "vni-box in-range";
+            vniBox.innerText = `VN-INDEX: ${vni.toFixed(2)} điểm — ✅ NẰM TRONG VÙNG MỤC TIÊU (${VNI_MIN} - ${VNI_MAX})`;
+        } else {
+            vniBox.className = "vni-box out-range";
+            const diffText = vni < VNI_MIN ? `Thấp hơn ${(VNI_MIN - vni).toFixed(2)}đ` : `Cao hơn ${(vni - VNI_MAX).toFixed(2)}đ`;
+            vniBox.innerText = `VN-INDEX: ${vni.toFixed(2)} điểm — ⚠️ Ngoài vùng mục tiêu (${diffText})`;
+        }
+
+        // 4. Đối chiếu từng mã cổ phiếu
+        const tbody = document.getElementById("stock-table");
+        tbody.innerHTML = "";
+
+        for (const [symbol, target] of Object.entries(TARGETS)) {
+            const price = stocks[symbol] || 0;
+            let targetText = "---";
+            let diffText = "---";
+            let badge = `<span class="watch">👀 Theo dõi</span>`;
+
+            if (price === 0) {
+                badge = `<span class="wait">Chưa có giá</span>`;
+            } else if (target !== null) {
+                targetText = target.toFixed(2) + "k";
+                const diff = price - target;
+                diffText = (diff > 0 ? "+" : "") + diff.toFixed(2) + "k";
+                badge = price <= target 
+                    ? `<span class="buy">🎯 ĐẠT VÙNG MUA</span>` 
+                    : `<span class="wait">⏳ Chờ giảm thêm</span>`;
+            }
+
+            tbody.innerHTML += `
+                <tr>
+                    <td><strong>${symbol}</strong></td>
+                    <td><strong>${price > 0 ? price.toFixed(2) + "k" : "N/A"}</strong></td>
+                    <td>${targetText}</td>
+                    <td>${diffText}</td>
+                    <td>${badge}</td>
+                </tr>
+            `;
+        }
+    }
+
+    // Tự động lấy giá ngay khi mở trang
+    capNhatThiTruong();
+</script>
 
 </body>
 </html>
