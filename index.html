@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Đối Chiếu Giá Cổ Phiếu</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f6f9; padding: 15px; color: #333; margin: 0; }
+        .container { max-width: 800px; margin: 20px auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 15px; }
+        h2 { margin: 0; font-size: 20px; color: #1a252f; }
+        .btn-refresh { background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 14px; }
+        .btn-refresh:hover { background: #218838; }
+        .time { font-size: 13px; color: #666; margin-bottom: 15px; }
+        .vni-box { padding: 15px; border-radius: 8px; margin-bottom: 20px; font-size: 16px; font-weight: bold; }
+        .in-range { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .out-range { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px 8px; text-align: center; border-bottom: 1px solid #ddd; font-size: 15px; }
+        th { background: #2c3e50; color: white; }
+        .buy { background: #d4edda; color: #155724; font-weight: bold; padding: 5px 8px; border-radius: 5px; display: inline-block; }
+        .wait { background: #f8d7da; color: #721c24; padding: 5px 8px; border-radius: 5px; display: inline-block; }
+        .watch { background: #e2e3e5; color: #383d41; padding: 5px 8px; border-radius: 5px; display: inline-block; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h2>📊 BẢNG ĐỐI CHIẾU GIÁ</h2>
+        <button onclick="docDuLieuTuSheets()" class="btn-refresh">🔄 Cập nhật mới</button>
+    </div>
+    <div class="time" id="update-time">⏳ Đang đồng bộ từ Google Sheets...</div>
+    
+    <div id="vni-container" class="vni-box out-range">
+        VN-INDEX: Đang tải điểm số...
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Mã CP</th>
+                <th>Giá hiện tại</th>
+                <th>Mục tiêu</th>
+                <th>Chênh lệch</th>
+                <th>Trạng thái</th>
+            </tr>
+        </thead>
+        <tbody id="stock-table"></tbody>
+    </table>
+</div>
+
+<script>
+    // Link CSV Google Sheets đã xuất bản của bạn
+    const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ9LmUQrLMzIV2iFoPwFkQISg_V_i2fLxW-CWwCvupIy_vA8sjQBz6W3HJNm7P8VsPuiqZlrkf0zsX7/pub?gid=0&single=true&output=csv";
+
+    // Cấu hình vùng mục tiêu đối chiếu
+    const VNI_MIN = 1550.0;
+    const VNI_MAX = 1600.0;
+    const TARGETS = {
+        "HPG": 14.0,
+        "MBB": 12.0,
+        "VPB": 18.0,
+        "TCB": 17.0,
+        "MWG": 58.0,
+        "SSI": 16.0,
+        "VIX": null,
+        "VCI": null
+    };
+
+    async function docDuLieuTuSheets() {
+        const timeEl = document.getElementById("update-time");
+        timeEl.innerText = "⏳ Đang lấy dữ liệu mới nhất...";
+
+        try {
+            const targetUrl = GOOGLE_SHEET_CSV_URL + "&t=" + new Date().getTime();
+            let csvText = "";
+
+            try {
+                const res = await fetch(targetUrl);
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                csvText = await res.text();
+            } catch (e) {
+                // Tự động dùng cổng dự phòng nếu mở file trực tiếp từ ổ cứng (file://)
+                const proxyRes = await fetch("https://allorigins.win" + encodeURIComponent(targetUrl));
+                csvText = await proxyRes.text();
+            }
+
+            const rows = csvText.trim().split(/\r?\n/);
+            let vni = 0;
+            let stocks = {};
+            let sheetTime = "";
+
+            rows.forEach((row, index) => {
+                const cols = row.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+                if (cols.length >= 2) {
+                    const code = cols[0].trim().replace(/"/g, "").toUpperCase();
+                    const rawVal = cols[1].trim().replace(/"/g, "").replace(",", ".");
+                    const val = parseFloat(rawVal);
+
+                    if (!isNaN(val)) {
+                        if (code === "VNINDEX") vni = val;
+                        else stocks[code] = val;
+                    }
+                    // Lấy thời gian cập nhật ở ô C1 (dòng đầu tiên, cột 3)
+                    if (index === 0 && cols.length >= 3) {
+                        sheetTime = cols[2].trim().replace(/"/g, "");
+                    }
+                }
+            });
+
+            const displayTime = sheetTime || new Date().toLocaleString("vi-VN");
+            timeEl.innerHTML = `Dữ liệu Sheets cập nhật lúc: <strong>${displayTime}</strong>`;
+
+            // 1. Đối chiếu VN-Index
+            const vniBox = document.getElementById("vni-container");
+            if (vni === 0) {
+                vniBox.className = "vni-box out-range";
+                vniBox.innerText = "VN-INDEX: Chưa có dữ liệu";
+            } else if (vni >= VNI_MIN && vni <= VNI_MAX) {
+                vniBox.className = "vni-box in-range";
+                vniBox.innerText = `VN-INDEX: ${vni.toFixed(2)} điểm — ✅ NẰM TRONG VÙNG MỤC TIÊU (${VNI_MIN} - ${VNI_MAX})`;
+            } else {
+                vniBox.className = "vni-box out-range";
+                const diffText = vni < VNI_MIN ? `Thấp hơn ${(VNI_MIN - vni).toFixed(2)}đ` : `Cao hơn ${(vni - VNI_MAX).toFixed(2)}đ`;
+                vniBox.innerText = `VN-INDEX: ${vni.toFixed(2)} điểm — ⚠️ Ngoài vùng mục tiêu (${diffText})`;
+            }
+
+            // 2. Đối chiếu Cổ phiếu
+            const tbody = document.getElementById("stock-table");
+            tbody.innerHTML = "";
+
+            for (const [symbol, target] of Object.entries(TARGETS)) {
+                const price = stocks[symbol] || 0;
+                let targetText = "---";
+                let diffText = "---";
+                let badge = `<span class="watch">👀 Theo dõi</span>`;
+
+                if (price === 0) {
+                    badge = `<span class="wait">Chưa có giá</span>`;
+                } else if (target !== null) {
+                    targetText = target.toFixed(2) + "k";
+                    const diff = price - target;
+                    diffText = (diff > 0 ? "+" : "") + diff.toFixed(2) + "k";
+                    badge = price <= target 
+                        ? `<span class="buy">🎯 ĐẠT VÙNG MUA</span>` 
+                        : `<span class="wait">⏳ Chờ giảm thêm</span>`;
+                }
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>${symbol}</strong></td>
+                        <td><strong>${price > 0 ? price.toFixed(2) + "k" : "N/A"}</strong></td>
+                        <td>${targetText}</td>
+                        <td>${diffText}</td>
+                        <td>${badge}</td>
+                    </tr>
+                `;
+            }
+        } catch (err) {
+            timeEl.innerText = "❌ Lỗi đọc dữ liệu: " + err.message;
+        }
+    }
+
+    docDuLieuTuSheets();
+</script>
+
+</body>
+</html>
