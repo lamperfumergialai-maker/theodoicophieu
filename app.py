@@ -1,6 +1,5 @@
 from flask import Flask, render_template
 import requests
-import time
 from datetime import datetime, timedelta, timezone
 
 app = Flask(__name__)
@@ -18,32 +17,33 @@ TARGETS = {
     "VCI": None
 }
 
-def lay_gia_tu_tcbs(ticker):
-    """Lấy giá đóng cửa/khớp lệnh gần nhất từ API công khai của TCBS (Không chặn IP nước ngoài)"""
+def lay_gia_tu_yahoo(ticker):
+    """Lấy giá từ máy chủ quốc tế Yahoo Finance (Không bị chặn IP nước ngoài của Render)"""
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "application/json",
-        "Referer": "https://tcbs.com.vn"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
     }
+    # Định dạng mã chuẩn của Yahoo Finance cho sàn Việt Nam
+    yf_symbol = "^VNINDEX.VN" if ticker == "VNINDEX" else f"{ticker}.VN"
+    url = f"https://yahoo.com{yf_symbol}?interval=1d&range=5d"
+    
     try:
-        # Lấy nến ngày gần nhất (countBack=2 để đảm bảo luôn có dữ liệu kể cả cuối tuần/nghỉ lễ)
-        to_ts = int(time.time())
-        url = f"https://tcbs.com.vn{ticker}&type=stock&resolution=D&to={to_ts}&countBack=2"
-        if ticker == "VNINDEX":
-            url = f"https://tcbs.com.vn{to_ts}&countBack=2"
-            
         res = requests.get(url, headers=headers, timeout=8)
         if res.status_code == 200:
-            data = res.json().get("data", [])
-            if data:
-                # Lấy giá close của phiên mới nhất
-                gia = float(data[-1]["close"])
-                # TCBS trả về giá cổ phiếu đơn vị đồng (VD: 14500), cần chia 1000 để ra nghìn đồng (14.5)
-                if ticker != "VNINDEX" and gia > 500:
-                    gia = gia / 1000.0
-                return gia
+            data = res.json()
+            result = data["chart"]["result"][0]
+            # Lấy giá khớp gần nhất từ meta hoặc nến đóng cửa cuối cùng
+            gia = result["meta"].get("regularMarketPrice")
+            if not gia:
+                closes = [c for c in result["indicators"]["quote"][0]["close"] if c is not None]
+                gia = closes[-1] if closes else 0
+                
+            gia = float(gia)
+            # Yahoo trả về đơn vị đồng (VD: 14500.0), chia 1000 để quy đổi ra nghìn đồng (14.5k)
+            if ticker != "VNINDEX" and gia > 500:
+                gia = gia / 1000.0
+            return gia
     except Exception as e:
-        print(f"Lỗi lấy mã {ticker}: {e}")
+        print(f"Lỗi lấy {yf_symbol}: {e}")
     return 0.0
 
 def lay_du_lieu_va_doi_chieu():
@@ -51,7 +51,7 @@ def lay_du_lieu_va_doi_chieu():
     now_str = datetime.now(vn_tz).strftime("%H:%M:%S - %d/%m/%Y")
     
     # 1. Lấy điểm VN-Index
-    vni = lay_gia_tu_tcbs("VNINDEX")
+    vni = lay_gia_tu_yahoo("VNINDEX")
 
     min_vni, max_vni = VNINDEX_RANGE
     if vni == 0:
@@ -65,7 +65,7 @@ def lay_du_lieu_va_doi_chieu():
     # 2. Lấy giá và đối chiếu từng mã cổ phiếu
     results = []
     for sym, target in TARGETS.items():
-        price = lay_gia_tu_tcbs(sym)
+        price = lay_gia_tu_yahoo(sym)
         if price == 0:
             results.append({
                 "sym": sym, 
