@@ -6,21 +6,37 @@
     <title>Đối Chiếu Giá Cổ Phiếu</title>
     <style>
         body { font-family: Arial, sans-serif; background: #f4f6f9; padding: 15px; color: #333; margin: 0; }
-        .container { max-width: 800px; margin: 20px auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 15px; }
+        .container { max-width: 850px; margin: 20px auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 12px; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
         h2 { margin: 0; font-size: 20px; color: #1a252f; }
-        .btn-refresh { background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 14px; }
+        .btn-group { display: flex; gap: 8px; }
+        .btn { border: none; padding: 8px 14px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 14px; color: white; }
+        .btn-refresh { background: #28a745; }
         .btn-refresh:hover { background: #218838; }
+        .btn-save { background: #007bff; }
+        .btn-save:hover { background: #0056b3; }
+        .btn-add { background: #17a2b8; }
+        .btn-add:hover { background: #138496; }
+        .btn-del { background: #dc3545; padding: 4px 8px; font-size: 12px; border-radius: 4px; color: white; border: none; cursor: pointer; }
+        .btn-del:hover { background: #c82333; }
         .time { font-size: 13px; color: #666; margin-bottom: 15px; }
-        .vni-box { padding: 15px; border-radius: 8px; margin-bottom: 20px; font-size: 16px; font-weight: bold; }
+        
+        .vni-box { padding: 15px; border-radius: 8px; margin-bottom: 20px; font-size: 15px; font-weight: bold; line-height: 1.6; }
         .in-range { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
         .out-range { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+        .vni-edit { margin-top: 8px; font-weight: normal; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        
+        .add-bar { display: flex; gap: 8px; margin-bottom: 15px; align-items: center; background: #f8f9fa; padding: 10px; border-radius: 6px; border: 1px solid #e9ecef; flex-wrap: wrap; }
+        input[type="text"] { width: 90px; padding: 6px; border: 1px solid #ccc; border-radius: 4px; text-transform: uppercase; font-weight: bold; font-size: 14px; }
+        input[type="number"] { width: 70px; padding: 6px; border: 1px solid #ccc; border-radius: 4px; text-align: center; font-size: 14px; font-weight: bold; }
+        
         table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 12px 8px; text-align: center; border-bottom: 1px solid #ddd; font-size: 15px; }
+        th, td { padding: 10px 6px; text-align: center; border-bottom: 1px solid #ddd; font-size: 15px; }
         th { background: #2c3e50; color: white; }
-        .buy { background: #d4edda; color: #155724; font-weight: bold; padding: 5px 8px; border-radius: 5px; display: inline-block; }
-        .wait { background: #f8d7da; color: #721c24; padding: 5px 8px; border-radius: 5px; display: inline-block; }
-        .watch { background: #e2e3e5; color: #383d41; padding: 5px 8px; border-radius: 5px; display: inline-block; }
+        .buy { background: #d4edda; color: #155724; font-weight: bold; padding: 5px 8px; border-radius: 5px; display: inline-block; font-size: 13px; }
+        .wait { background: #f8d7da; color: #721c24; padding: 5px 8px; border-radius: 5px; display: inline-block; font-size: 13px; }
+        .watch { background: #e2e3e5; color: #383d41; padding: 5px 8px; border-radius: 5px; display: inline-block; font-size: 13px; }
+        .toast { color: #28a745; font-weight: bold; font-size: 13px; margin-left: 8px; display: none; }
     </style>
 </head>
 <body>
@@ -28,12 +44,33 @@
 <div class="container">
     <div class="header">
         <h2>📊 BẢNG ĐỐI CHIẾU GIÁ</h2>
-        <button onclick="capNhatTrucTiep()" class="btn-refresh">🔄 Cập nhật mới</button>
+        <div class="btn-group">
+            <button onclick="luuMucTieu()" class="btn btn-save">💾 Lưu mục tiêu</button>
+            <button onclick="capNhatTrucTiep()" class="btn btn-refresh">🔄 Cập nhật giá</button>
+        </div>
     </div>
-    <div class="time" id="update-time">⏳ Đang lấy giá mới nhất từ sàn...</div>
+    
+    <div class="time">
+        <span id="update-time">⏳ Đang kết nối dữ liệu...</span>
+        <span id="save-toast" class="toast">✅ Đã lưu cấu hình mới!</span>
+    </div>
     
     <div id="vni-container" class="vni-box out-range">
-        VN-INDEX: Đang tải điểm số...
+        <div id="vni-status-text">VN-INDEX: Đang tải điểm số...</div>
+        <div class="vni-edit">
+            <span>Vùng VN-Index mục tiêu:</span>
+            <input type="number" id="input-vni-min" step="1">
+            <span>đến</span>
+            <input type="number" id="input-vni-max" step="1">
+            <span>điểm</span>
+        </div>
+    </div>
+
+    <div class="add-bar">
+        <strong>➕ Thêm mã:</strong>
+        <input type="text" id="new-symbol" placeholder="VD: FPT" maxlength="10">
+        <input type="number" id="new-target" placeholder="Giá (k)" step="0.1">
+        <button onclick="themMaCoPhieu()" class="btn btn-add">Thêm vào bảng</button>
     </div>
 
     <table>
@@ -41,9 +78,10 @@
             <tr>
                 <th>Mã CP</th>
                 <th>Giá hiện tại</th>
-                <th>Mục tiêu</th>
+                <th>Mục tiêu (k)</th>
                 <th>Chênh lệch</th>
                 <th>Trạng thái</th>
+                <th>Xóa</th>
             </tr>
         </thead>
         <tbody id="stock-table"></tbody>
@@ -54,88 +92,151 @@
     // DÁN ĐƯỜNG LINK WEB APP (ĐUÔI /exec) CỦA GOOGLE APPS SCRIPT VÀO ĐÂY:
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzQC8wPOjv9GIk4_3t_u1OasXW_ZCoHTq_Sz79Ta_tKwoVl6xMvg5X2TFCXk-4JPToi/exec";
 
-    const VNI_MIN = 1550.0;
-    const VNI_MAX = 1600.0;
-    const TARGETS = {
-        "HPG": 14.0,
-        "MBB": 12.0,
-        "VPB": 18.0,
-        "TCB": 17.0,
-        "MWG": 58.0,
-        "SSI": 16.0,
-        "VIX": 7.0,
-        "VCI": 15.0,
+    const DEFAULT_CONFIG = {
+        vniMin: 1550,
+        vniMax: 1600,
+        targets: {
+            "HPG": 14.0, "MBB": 12.0, "VPB": 18.0, "TCB": 17.0,
+            "MWG": 58.0, "SSI": 16.0, "VIX": "", "VCI": ""
+        }
     };
 
-    async function capNhatTrucTiep() {
-        const timeEl = document.getElementById("update-time");
+    let userConfig = JSON.parse(localStorage.getItem("STOCK_CONFIG")) || DEFAULT_CONFIG;
+    let latestMarketData = { time: "---", vni: 0, stocks: {} };
+
+    document.getElementById("input-vni-min").value = userConfig.vniMin;
+    document.getElementById("input-vni-max").value = userConfig.vniMax;
+
+    function hienThiThongBao(msg) {
+        const toast = document.getElementById("save-toast");
+        toast.innerText = msg;
+        toast.style.display = "inline";
+        setTimeout(() => { toast.style.display = "none"; }, 2500);
+    }
+
+    function luuMucTieu() {
+        userConfig.vniMin = parseFloat(document.getElementById("input-vni-min").value) || 0;
+        userConfig.vniMax = parseFloat(document.getElementById("input-vni-max").value) || 0;
+
+        for (const sym of Object.keys(userConfig.targets)) {
+            const inputEl = document.getElementById("target-" + sym);
+            if (inputEl) {
+                const val = inputEl.value.trim();
+                userConfig.targets[sym] = val === "" ? "" : parseFloat(val);
+            }
+        }
+
+        localStorage.setItem("STOCK_CONFIG", JSON.stringify(userConfig));
+        hienThiThongBao("✅ Đã lưu mốc giá mới!");
+        hienThiBangDoiChieu(latestMarketData);
+    }
+
+    function themMaCoPhieu() {
+        const symInput = document.getElementById("new-symbol");
+        const targetInput = document.getElementById("new-target");
+        const sym = symInput.value.trim().toUpperCase();
         
-        if (!APPS_SCRIPT_URL.startsWith("http")) {
-            timeEl.innerText = "⚠️ Bạn chưa dán đường link Web App (/exec) vào dòng APPS_SCRIPT_URL!";
+        if (!sym) {
+            alert("Vui lòng nhập mã cổ phiếu (VD: FPT, ACB, VND...)");
             return;
         }
 
-        timeEl.innerText = "⏳ Đang quét giá mới nhất trên sàn (mất khoảng 2-3 giây)...";
+        const val = targetInput.value.trim();
+        userConfig.targets[sym] = val === "" ? "" : parseFloat(val);
+        localStorage.setItem("STOCK_CONFIG", JSON.stringify(userConfig));
 
-        try {
-            // Gọi thẳng vào Apps Script để lấy dữ liệu mới nhất tức thì (không qua cache CSV)
-            const response = await fetch(APPS_SCRIPT_URL);
-            const data = await response.json();
+        symInput.value = "";
+        targetInput.value = "";
+        hienThiThongBao(`✅ Đã thêm mã ${sym}! Đang lấy giá...`);
+        
+        capNhatTrucTiep();
+    }
 
-            timeEl.innerHTML = `Cập nhật trực tiếp lúc: <strong>${data.time}</strong>`;
-
-            // 1. Đối chiếu VN-Index
-            const vni = parseFloat(data.vni || 0);
-            const vniBox = document.getElementById("vni-container");
-            if (vni === 0) {
-                vniBox.className = "vni-box out-range";
-                vniBox.innerText = "VN-INDEX: Chưa có dữ liệu";
-            } else if (vni >= VNI_MIN && vni <= VNI_MAX) {
-                vniBox.className = "vni-box in-range";
-                vniBox.innerText = `VN-INDEX: ${vni.toFixed(2)} điểm — ✅ NẰM TRONG VÙNG MỤC TIÊU (${VNI_MIN} - ${VNI_MAX})`;
-            } else {
-                vniBox.className = "vni-box out-range";
-                const diffText = vni < VNI_MIN ? `Thấp hơn ${(VNI_MIN - vni).toFixed(2)}đ` : `Cao hơn ${(vni - VNI_MAX).toFixed(2)}đ`;
-                vniBox.innerText = `VN-INDEX: ${vni.toFixed(2)} điểm — ⚠️ Ngoài vùng mục tiêu (${diffText})`;
-            }
-
-            // 2. Đối chiếu Cổ phiếu
-            const tbody = document.getElementById("stock-table");
-            tbody.innerHTML = "";
-
-            for (const [symbol, target] of Object.entries(TARGETS)) {
-                const price = parseFloat(data.stocks[symbol] || 0);
-                let targetText = "---";
-                let diffText = "---";
-                let badge = `<span class="watch">👀 Theo dõi</span>`;
-
-                if (price === 0) {
-                    badge = `<span class="wait">Chưa có giá</span>`;
-                } else if (target !== null) {
-                    targetText = target.toFixed(2) + "k";
-                    const diff = price - target;
-                    diffText = (diff > 0 ? "+" : "") + diff.toFixed(2) + "k";
-                    badge = price <= target 
-                        ? `<span class="buy">🎯 ĐẠT VÙNG MUA</span>` 
-                        : `<span class="wait">⏳ Chờ giảm thêm</span>`;
-                }
-
-                tbody.innerHTML += `
-                    <tr>
-                        <td><strong>${symbol}</strong></td>
-                        <td><strong>${price > 0 ? price.toFixed(2) + "k" : "N/A"}</strong></td>
-                        <td>${targetText}</td>
-                        <td>${diffText}</td>
-                        <td>${badge}</td>
-                    </tr>
-                `;
-            }
-        } catch (err) {
-            timeEl.innerText = "❌ Lỗi kết nối Apps Script: " + err.message;
+    function xoaMaCoPhieu(sym) {
+        if (confirm(`Bạn muốn xóa mã ${sym} khỏi danh sách theo dõi?`)) {
+            delete userConfig.targets[sym];
+            localStorage.setItem("STOCK_CONFIG", JSON.stringify(userConfig));
+            hienThiBangDoiChieu(latestMarketData);
+            hienThiThongBao(`🗑️ Đã xóa mã ${sym}`);
         }
     }
 
-    // Tự động lấy giá mới ngay khi mở trang web
+    function hienThiBangDoiChieu(data) {
+        latestMarketData = data;
+        document.getElementById("update-time").innerHTML = `Cập nhật trực tiếp lúc: <strong>${data.time}</strong>`;
+
+        // 1. Đối chiếu VN-Index
+        const vni = parseFloat(data.vni || 0);
+        const vniBox = document.getElementById("vni-container");
+        const vniText = document.getElementById("vni-status-text");
+
+        if (vni === 0) {
+            vniBox.className = "vni-box out-range";
+            vniText.innerText = "VN-INDEX: Chưa có dữ liệu";
+        } else if (vni >= userConfig.vniMin && vni <= userConfig.vniMax) {
+            vniBox.className = "vni-box in-range";
+            vniText.innerText = `VN-INDEX: ${vni.toFixed(2)} điểm — ✅ NẰM TRONG VÙNG MỤC TIÊU (${userConfig.vniMin} - ${userConfig.vniMax})`;
+        } else {
+            vniBox.className = "vni-box out-range";
+            const diffText = vni < userConfig.vniMin 
+                ? `Thấp hơn ${(userConfig.vniMin - vni).toFixed(2)}đ` 
+                : `Cao hơn ${(vni - userConfig.vniMax).toFixed(2)}đ`;
+            vniText.innerText = `VN-INDEX: ${vni.toFixed(2)} điểm — ⚠️ Ngoài vùng mục tiêu (${diffText})`;
+        }
+
+        // 2. Đối chiếu Cổ phiếu
+        const tbody = document.getElementById("stock-table");
+        tbody.innerHTML = "";
+
+        for (const [symbol, targetVal] of Object.entries(userConfig.targets)) {
+            const price = parseFloat(data.stocks[symbol] || 0);
+            const hasTarget = targetVal !== "" && !isNaN(targetVal);
+            let diffText = "---";
+            let badge = `<span class="watch">👀 Theo dõi</span>`;
+
+            if (price === 0) {
+                badge = `<span class="wait">Chưa có giá</span>`;
+            } else if (hasTarget) {
+                const diff = price - targetVal;
+                diffText = (diff > 0 ? "+" : "") + diff.toFixed(2) + "k";
+                badge = price <= targetVal 
+                    ? `<span class="buy">🎯 ĐẠT VÙNG MUA</span>` 
+                    : `<span class="wait">⏳ Chờ giảm thêm</span>`;
+            }
+
+            tbody.innerHTML += `
+                <tr>
+                    <td><strong>${symbol}</strong></td>
+                    <td><strong>${price > 0 ? price.toFixed(2) + "k" : "N/A"}</strong></td>
+                    <td>
+                        <input type="number" id="target-${symbol}" value="${targetVal}" step="0.1" placeholder="---">
+                    </td>
+                    <td>${diffText}</td>
+                    <td>${badge}</td>
+                    <td>
+                        <button onclick="xoaMaCoPhieu('${symbol}')" class="btn-del" title="Xóa mã này">✕</button>
+                    </td>
+                </tr>
+            `;
+        }
+    }
+
+    async function capNhatTrucTiep() {
+        const timeEl = document.getElementById("update-time");
+        timeEl.innerText = "⏳ Đang quét giá mới nhất trên sàn...";
+
+        try {
+            const symbolsList = Object.keys(userConfig.targets).join(",");
+            const url = `${APPS_SCRIPT_URL}?symbols=${encodeURIComponent(symbolsList)}`;
+            
+            const response = await fetch(url);
+            const data = await response.json();
+            hienThiBangDoiChieu(data);
+        } catch (err) {
+            timeEl.innerText = "❌ Lỗi kết nối dữ liệu: " + err.message;
+        }
+    }
+
     capNhatTrucTiep();
 </script>
 
