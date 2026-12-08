@@ -28,7 +28,7 @@
 <div class="container">
     <div class="header">
         <h2>📊 BẢNG ĐỐI CHIẾU GIÁ (Mua 2 Năm)</h2>
-        <button onclick="docDuLieuTuSheets()" class="btn-refresh">🔄 Cập nhật mới</button>
+        <button onclick="docDuLieuTuSheets(true)" class="btn-refresh">🔄 Cập nhật mới</button>
     </div>
     <div class="time" id="update-time">⏳ Đang đồng bộ từ Google Sheets...</div>
     
@@ -53,7 +53,25 @@
 <script>
     // Link CSV Google Sheets đã xuất bản của bạn
     const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ9LmUQrLMzIV2iFoPwFkQISg_V_i2fLxW-CWwCvupIy_vA8sjQBz6W3HJNm7P8VsPuiqZlrkf0zsX7/pub?gid=0&single=true&output=csv";
+// DÁN LINK WEB APP (ĐUÔI /exec) BẠN VỪA COPY Ở BƯỚC 1 VÀO ĐÂY:
+    const APPS_SCRIPT_TRIGGER_URL = "https://script.google.com/macros/s/AKfycbzQC8wPOjv9GIk4_3t_u1OasXW_ZCoHTq_Sz79Ta_tKwoVl6xMvg5X2TFCXk-4JPToi/exec";
 
+    async function docDuLieuTuSheets(isManualClick = false) {
+        const timeEl = document.getElementById("update-time");
+        
+        // Nếu người dùng bấm nút "Cập nhật mới", gọi Apps Script lấy giá mới từ sàn trước
+        if (isManualClick && APPS_SCRIPT_TRIGGER_URL.startsWith("http")) {
+            timeEl.innerText = "⏳ Đang gọi sàn lấy giá thời gian thực (mất khoảng 3 giây)...";
+            try {
+                await fetch(APPS_SCRIPT_TRIGGER_URL, { mode: "no-cors" });
+                // Đợi 2.5 giây để Google Sheets lưu xong giá mới vào ô
+                await new Promise(resolve => setTimeout(resolve, 2500));
+            } catch (e) {
+                console.log("Bỏ qua lỗi CORS no-cors");
+            }
+        } else {
+            timeEl.innerText = "⏳ Đang tải dữ liệu từ Google Sheets...";
+        }
     // Cấu hình vùng mục tiêu đối chiếu
     const VNI_MIN = 1550.0;
     const VNI_MAX = 1600.0;
